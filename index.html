@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Караоке-бар: учёт</title>
+<style>
+:root{--bg:#fff;--card:#f4f4f8;--tx:#16161d;--mu:#6b6b7b;--ac:#7c3aed;--bd:#dcdce6;--ok:#16a34a;--bad:#dc2626;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14141b;--card:#1f1f2a;--tx:#f0f0f6;--mu:#9a9aae;--ac:#a78bfa;--bd:#33334a;--ok:#4ade80;--bad:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14141b;--card:#1f1f2a;--tx:#f0f0f6;--mu:#9a9aae;--ac:#a78bfa;--bd:#33334a;--ok:#4ade80;--bad:#f87171;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;max-width:720px;margin:auto;padding:0 12px 40px}
+h1{font-size:19px;margin:12px 0 8px}h2{font-size:16px;margin:16px 0 6px}
+nav{display:flex;gap:6px;overflow-x:auto;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:8px 0;z-index:5}
+nav button{flex:none;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:20px;padding:7px 13px;font-size:14px}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.c{background:var(--card);border-radius:12px;padding:12px;margin:8px 0}
+input,select,textarea{width:100%;padding:9px;margin:3px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:15px}
+.r{display:flex;gap:6px}.r>*{flex:1;min-width:0}
+button.b{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-size:15px;margin:4px 0}
+button.g{background:none;border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:8px 12px}
+.mu{color:var(--mu);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--bd)}.row:last-child{border:0}
+.big{font-size:22px;font-weight:700}
+img.t{max-width:100%;border-radius:8px;margin-top:6px}
+</style></head><body>
+<h1>🎤 Караоке-бар · учёт</h1><div id="sy" class="mu"></div>
+<nav id="nav"></nav><main id="m"></main>
+<script>
+var KEY='karaoke_pro_v1',TABS=['Склад','Приход','Техкарты','Смена','Аванс','Итоги','Синхр.'],tab='Склад';
+var CATS=['Алкоголь','Бар (безалк.)','Кухня','Хозтовары','Прочее'];
+function seed(){return{stock:[
+{id:1,name:'Виски',cat:'Алкоголь',unit:'мл',qty:10000,cost:3.2},
+{id:2,name:'Кола',cat:'Бар (безалк.)',unit:'мл',qty:20000,cost:0.12},
+{id:3,name:'Лёд',cat:'Бар (безалк.)',unit:'г',qty:15000,cost:0.02},
+{id:4,name:'Пиво светлое',cat:'Алкоголь',unit:'мл',qty:50000,cost:0.14}],
+cards:[{id:1,name:'Виски-кола 200 мл',price:450,loss:3,ing:[{sid:1,q:50},{sid:2,q:150},{sid:3,q:100}]},
+{id:2,name:'Пиво 0,5 л',price:350,loss:2,ing:[{sid:4,q:500}]}],
+invoices:[],adv:[],shifts:[],
+set:{tax:6,acq:1.9,split:{fot:30,rent:20,staff:10,mkt:5,res:10}}}}
+var S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.stock)S=seed();
+
+function $(i){return document.getElementById(i)}
+function f(n){return Number(n||0).toLocaleString('ru-RU',{maximumFractionDigits:2})}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function v(i){return $(i).value}function nv(i){return parseFloat(String(v(i)).replace(',','.'))||0}
+function nid(a){return a.reduce(function(m,x){return Math.max(m,x.id||0)},0)+1}
+function cardCost(c){var s=0;c.ing.forEach(function(g){var it=S.stock.find(function(x){return x.id==g.sid});if(it)s+=g.q*it.cost});return s*(1+c.loss/100)}
+function nav(){$('nav').innerHTML=TABS.map(function(t){return'<button class="'+(t==tab?'on':'')+'" onclick="tab=\''+t+'\';nav();go()">'+t+'</button>'}).join('')}
+var D={lines:[],ing:[],qr:null,photo:''};
+function go(){var m=$('m');
+if(tab=='Склад'){m.innerHTML='<div class="c">'+(S.stock.length?S.stock.map(function(i){return'<div class="row"><span>'+esc(i.name)+'<br><span class="mu">'+i.cat+' · себест. '+f(i.cost)+' ₽/'+i.unit+'</span></span><span style="text-align:right"><b class="'+(i.qty<0?'bad':'')+'">'+f(i.qty)+' '+i.unit+'</b><br><span class="mu">'+f(i.qty*i.cost)+' ₽</span><br><input id="f'+i.id+'" inputmode="decimal" placeholder="факт" style="width:80px"><button class="g" onclick="invf('+i.id+')">ОК</button></span></div>'}).join(''):'Склад пуст')+'</div><div class="c">Стоимость склада: <b>'+f(S.stock.reduce(function(a,i){return a+i.qty*i.cost},0))+' ₽</b></div><button class="g" onclick="if(confirm(\'Сбросить все данные?\')){S=seed();save();go()}">Сбросить данные</button>'}
+if(tab=='Приход'){m.innerHTML='<div class="c"><h2>Фото накладной</h2><input id="nf" type="file" accept="image/*" capture="environment"><button class="b" onclick="ocrInv()">🤖 Распознать накладную и заполнить приход</button><div id="ni" class="mu"></div></div><div class="c"><h2>Накладная</h2><div class="r"><input id="sup" placeholder="Поставщик"><input id="dt" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div><input id="ext" inputmode="decimal" placeholder="Доп. расходы (доставка), ₽ — распределятся по позициям"></div><div class="c"><h2>Позиция</h2><input id="ln" list="dl" placeholder="Название (напр. Виски)"><datalist id="dl">'+S.stock.map(function(i){return'<option>'+esc(i.name)+'</option>'}).join('')+'</datalist><div class="r"><select id="lc">'+CATS.map(function(c){return'<option>'+c+'</option>'}).join('')+'</select><select id="lu"><option>мл</option><option>г</option><option>шт</option></select></div><div class="r"><input id="lq" inputmode="decimal" placeholder="Кол-во (в мл/г/шт)"><input id="ls" inputmode="decimal" placeholder="Сумма с НДС, ₽"></div><button class="b" onclick="addLine()">+ Добавить позицию</button><div class="mu">Бутылка 0,7 л = 700 мл</div></div><div id="inv"></div>';drawInv()}
+if(tab=='Техкарты'){m.innerHTML='<div class="c"><h2>Новая техкарта</h2><input id="cn" placeholder="Название блюда/коктейля"><div class="r"><input id="cp" inputmode="decimal" placeholder="Цена, ₽"><input id="cl" inputmode="decimal" placeholder="Потери, %" value="3"></div><div class="r"><select id="ci">'+S.stock.map(function(i){return'<option value="'+i.id+'">'+esc(i.name)+' ('+i.unit+')</option>'}).join('')+'</select><input id="cq" inputmode="decimal" placeholder="На порцию"></div><button class="g" onclick="addIng()">+ Ингредиент</button><div id="cd"></div><button class="b" onclick="saveCard()">Сохранить техкарту</button></div><div id="cl2"></div>';drawCard();drawCards()}
+if(tab=='Смена'){m.innerHTML='<div class="c"><h2>Закрытие смены</h2><input id="sd" type="date" value="'+new Date().toISOString().slice(0,10)+'"><div class="r"><input id="rr" inputmode="decimal" placeholder="Комнаты/вход, ₽"><input id="cc" inputmode="decimal" placeholder="Из них картой, ₽"></div><h2>Продано порций</h2>'+S.cards.map(function(c){return'<div class="r" style="align-items:center"><span>'+esc(c.name)+'</span><input id="p'+c.id+'" inputmode="numeric" placeholder="0"></div>'}).join('')+'<button class="b" onclick="closeShift()">Закрыть смену и списать склад</button><div class="mu">Склад спишется по техкартам</div></div><div id="sh"></div>';
+$('sh').innerHTML=S.shifts.slice().reverse().slice(0,10).map(function(s){return'<div class="c"><b>'+s.date+'</b> · выручка '+f(s.rev)+' ₽<br><span class="mu">себест. '+f(s.cogs)+' ₽ · эквайринг '+f(s.acq)+' ₽</span></div>'}).join('')}
+if(tab=='Аванс'){m.innerHTML='<div class="c"><h2>Сканер чека</h2><input id="fl" type="file" accept="image/*" capture="environment" onchange="scan(this)"><textarea id="qr" rows="2" placeholder="Или вставьте строку QR: t=...&s=...&fn=..."></textarea><button class="g" onclick="parseQR(v(\'qr\'))">Разобрать QR</button><div id="sc" class="mu"></div><button class="b" onclick="ocr()">🤖 Распознать позиции по фото (ИИ)</button><div id="ri" class="mu"></div></div><div class="c"><h2>Авансовый отчёт</h2><input id="aw" placeholder="Подотчётное лицо"><input id="ad" type="date"><input id="as" inputmode="decimal" placeholder="Сумма, ₽"><select id="ac">'+CATS.map(function(c){return'<option>'+c+'</option>'}).join('')+'</select><input id="an" placeholder="Назначение / магазин"><button class="b" onclick="addAdv()">Сохранить</button></div><div id="al"></div>';drawAdv()}
+if(tab=='Итоги'){report()}
+if(tab=='Синхр.'){var g=GH||{owner:'',repo:'',branch:'main',path:'data.json',token:''};m.innerHTML='<div class="c"><h2>Облако: GitHub</h2><div class="mu">База хранится в файле data.json в вашем (лучше приватном) репозитории. Любое устройство с этими настройками видит одни и те же данные.</div><input id="go" placeholder="Владелец (логин GitHub)" value="'+esc(g.owner)+'"><input id="gr" placeholder="Репозиторий с данными (напр. bar-data)" value="'+esc(g.repo)+'"><div class="r"><input id="gb" placeholder="Ветка" value="'+esc(g.branch)+'"><input id="gp" placeholder="Файл" value="'+esc(g.path)+'"></div><input id="gt" type="password" placeholder="Токен доступа (fine-grained)" value="'+esc(g.token)+'"><button class="b" onclick="ghSave()">Подключить и синхронизировать</button> <button class="g" onclick="sync()">Синхронизировать сейчас</button> <button class="g" onclick="ghOff()">Отключить</button></div><div class="c"><h2>ИИ-распознавание (необязательно)</h2><div class="mu">Без ключа работает бесплатное распознавание в браузере. Ключ даёт большую точность, но платный. Ключ API Anthropic (console.anthropic.com). Хранится только в этом браузере. Создайте отдельный ключ с лимитом расходов.</div><input id="ak" type="password" placeholder="sk-ant-..." value="'+esc(AIK)+'"><button class="b" onclick="aiSave()">Сохранить ключ</button></div><div class="c mu"><b>Как настроить</b><br>1) На github.com создайте приватный репозиторий для данных.<br>2) Settings → Developer settings → Fine-grained tokens: доступ только к этому репозиторию, право Contents: Read and write.<br>3) Введите данные выше. Токен хранится только в браузере этого устройства, в файл данных он не попадает.<br>4) Повторите на втором устройстве, данные подтянутся сами (обновление каждые 20 сек).</div>'}}
+function addLine(){var n=v('ln').trim(),q=nv('lq'),s=nv('ls');if(!n||q<=0||s<=0)return alert('Заполните название, количество и сумму');D.lines.push({n:n,c:v('lc'),u:v('lu'),q:q,s:s});['ln','lq','ls'].forEach(function(i){$(i).value=''});drawInv()}
+function drawInv(){var T=D.lines.reduce(function(a,l){return a+l.s},0),x=nv('ext'),h='';if(!D.lines.length){$('inv').innerHTML='';return}
+var bc={};D.lines.forEach(function(l){var t=l.s+x*l.s/T;bc[l.c]=(bc[l.c]||0)+t;h+='<div class="row"><span>'+esc(l.n)+'<br><span class="mu">'+f(l.q)+' '+l.u+' → '+f(t/l.q)+' ₽/'+l.u+'</span></span><b>'+f(t)+' ₽</b></div>'});
+h+='<div class="mu" style="margin-top:6px">Расходы по категориям:</div>'+Object.keys(bc).map(function(k){return'<div class="row"><span>'+k+'</span><span>'+f(bc[k])+' ₽ ('+f(bc[k]/(T+x)*100)+'%)</span></div>'}).join('')+'<div class="big">Итого '+f(T+x)+' ₽</div><button class="b" onclick="saveInv()">Оприходовать на склад</button>';$('inv').innerHTML='<div class="c">'+h+'</div>'}
+$=function(i){return document.getElementById(i)};
+document.addEventListener('input',function(e){if(e.target.id=='ext')drawInv()});
+function saveInv(){var T=D.lines.reduce(function(a,l){return a+l.s},0),x=nv('ext');
+D.lines.forEach(function(l){var t=l.s+x*l.s/T,it=S.stock.find(function(i){return i.name.toLowerCase()==l.n.toLowerCase()});
+if(it){var nq=Math.max(it.qty,0)+l.q;it.cost=(Math.max(it.qty,0)*it.cost+t)/nq;it.qty=it.qty+l.q}else S.stock.push({id:nid(S.stock),name:l.n,cat:l.c,unit:l.u,qty:l.q,cost:t/l.q})});
+S.invoices.push({date:v('dt'),sup:v('sup'),total:T+x});D.lines=[];save();tab='Склад';nav();go()}
+function addIng(){var q=nv('cq');if(q<=0)return;D.ing.push({sid:+v('ci'),q:q});$('cq').value='';drawCard()}
+function drawCard(){var d=$('cd');if(!d)return;var c={loss:nv('cl'),ing:D.ing};d.innerHTML=D.ing.map(function(g){var it=S.stock.find(function(x){return x.id==g.sid});return'<div class="row"><span>'+esc(it.name)+' '+f(g.q)+' '+it.unit+'</span><span>'+f(g.q*it.cost)+' ₽</span></div>'}).join('')+(D.ing.length?'<div class="row"><b>Себестоимость</b><b>'+f(cardCost(c))+' ₽</b></div>':'')}
+function saveCard(){var n=v('cn').trim(),p=nv('cp');if(!n||!p||!D.ing.length)return alert('Название, цена и ингредиенты обязательны');S.cards.push({id:nid(S.cards),name:n,price:p,loss:nv('cl'),ing:D.ing});D.ing=[];save();go()}
+function drawCards(){$('cl2').innerHTML=S.cards.map(function(c){var k=cardCost(c),fc=k/c.price*100;return'<div class="c"><b>'+esc(c.name)+'</b><div class="row"><span>Себест. / цена</span><span>'+f(k)+' / '+f(c.price)+' ₽</span></div><div class="row"><span>Наценка</span><span>'+f((c.price/k-1)*100)+'%</span></div><div class="row"><span>Food/pour cost</span><span class="'+(fc>35?'bad':'ok')+'">'+f(fc)+'%</span></div><div class="mu">'+c.ing.map(function(g){var it=S.stock.find(function(x){return x.id==g.sid});return it?esc(it.name)+' '+f(g.q)+it.unit:''}).join(', ')+' · потери '+c.loss+'%</div></div>'}).join('')}
+function closeShift(){var room=nv('rr'),card=nv('cc'),bar=0,cogs=0;
+S.cards.forEach(function(c){var q=nv('p'+c.id);if(q<=0)return;bar+=q*c.price;c.ing.forEach(function(g){var it=S.stock.find(function(x){return x.id==g.sid});if(it){var u=q*g.q*(1+c.loss/100);it.qty-=u;cogs+=u*it.cost}})});
+if(!room&&!bar)return alert('Нет данных о выручке');
+S.shifts.push({date:v('sd'),room:room,bar:bar,rev:room+bar,card:card,cogs:cogs,acq:card*S.set.acq/100});save();alert('Смена закрыта. Выручка '+f(room+bar)+' ₽, себестоимость '+f(cogs)+' ₽');go()}
+function parseQR(s){var p={};String(s).split('&').forEach(function(x){var a=x.split('=');p[a[0]]=a[1]});if(!p.s){$('sc').textContent='Не удалось разобрать QR';return}
+$('as').value=p.s;if(p.t){var t=p.t;$('ad').value=t.slice(0,4)+'-'+t.slice(4,6)+'-'+t.slice(6,8)}
+D.qr='ФН '+(p.fn||'—')+', ФД '+(p.i||'—')+', ФП '+(p.fp||'—');$('sc').textContent='✓ Сумма '+p.s+' ₽, '+D.qr}
+function scan(inp){var fl=inp.files[0];if(!fl)return;var url=URL.createObjectURL(fl),im=new Image();
+im.onload=function(){var k=Math.min(1,700/im.width),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+try{D.photo=c.toDataURL('image/jpeg',.5)}catch(e){}c.toBlob(function(b){D.blob=b},'image/jpeg',.85);
+$('sc').innerHTML='Фото сохранено. ';
+if('BarcodeDetector' in window){new BarcodeDetector({formats:['qr_code']}).detect(im).then(function(r){if(r.length){$('qr').value=r[0].rawValue;parseQR(r[0].rawValue)}else $('sc').innerHTML+='QR не найден — введите сумму вручную'}).catch(function(){$('sc').innerHTML+='Введите сумму вручную'})}
+else $('sc').innerHTML+='Браузер не читает QR — вставьте строку QR или введите сумму'};im.src=url}
+async function ocrAI(){if(!D.blob)return alert('Сначала загрузите фото чека');var ri=$('ri'),sm=null;try{sm=await claude.use('sample')}catch(e){}
+if(!sm){ri.textContent='ИИ-распознавание доступно при открытии страницы через claude.ai';return}
+ri.textContent='Распознаю чек…';
+try{var r=await sm.json('Это фото кассового чека (РФ). Верни ТОЛЬКО JSON без пояснений: {"store":строка,"date":"YYYY-MM-DD","total":число,"items":[{"name":строка,"qty":число,"sum":число,"cat":одно из '+JSON.stringify(CATS)+',"unit":"мл"|"г"|"шт"}]}. Количество переводи в мл/г/шт (бутылка 0,7 л = 700 мл, умножай на число бутылок; вес в г). Сумма позиции в рублях. Нечитаемое не выдумывай, пропусти.',{images:[D.blob],modelTier:'quick'});
+if(r.total)$('as').value=r.total;if(r.date)$('ad').value=r.date;if(r.store)$('an').value=r.store;
+D.items=(r.items||[]).filter(function(x){return x&&x.name&&x.sum>0&&x.qty>0});
+ri.innerHTML='✓ Найдено позиций: '+D.items.length+(r.total?', итого '+f(r.total)+' ₽':'')+D.items.map(function(x){return'<div class="row"><span>'+esc(x.name)+' · '+f(x.qty)+' '+esc(x.unit||'шт')+'</span><span>'+f(x.sum)+' ₽</span></div>'}).join('')+'<div>Проверьте и нажмите «Сохранить» — позиции прикрепятся к отчёту.</div>'}
+catch(e){ri.textContent='Не удалось распознать: '+((e&&e.message)||'ошибка')+'. Введите сумму вручную.'}}
+function toInv(i){(S.adv[i].items||[]).forEach(function(l){D.lines.push({n:l.name,c:CATS.indexOf(l.cat)>=0?l.cat:'Прочее',u:l.unit||'шт',q:l.qty,s:l.sum})});tab='Приход';nav();go()}
+async function dl(name,text,type){var d=null;try{d=await claude.use('downloads')}catch(e){}if(!d)return alert('Скачивание недоступно в этом режиме');try{await d.save({filename:name,data:new Blob([text],{type:type})})}catch(e){}}
+function ao1(i){var a=S.adv[i],it=(a.items||[]).map(function(x,n){return'<tr><td>'+(n+1)+'</td><td>'+esc(x.name)+'</td><td>'+f(x.qty)+' '+esc(x.unit||'')+'</td><td>'+f(x.sum)+'</td></tr>'}).join('');
+var h='<!DOCTYPE html><html lang="ru"><meta charset="utf-8"><title>АО-1</title><body style="font:14px sans-serif;max-width:700px;margin:20px auto"><h2>Авансовый отчёт</h2><p>Подотчётное лицо: <b>'+esc(a.who||'—')+'</b><br>Дата: '+esc(a.date||'')+'<br>Назначение: '+esc(a.note||'')+' ('+esc(a.cat)+')<br>Сумма: <b>'+f(a.sum)+' ₽</b><br>'+esc(a.qr||'')+'</p>'+(it?'<table border="1" cellpadding="5" style="border-collapse:collapse;width:100%"><tr><th>№</th><th>Наименование</th><th>Кол-во</th><th>Сумма</th></tr>'+it+'</table>':'')+(a.photo?'<p><img src="'+a.photo+'" style="max-width:100%"></p>':'')+'<p>Подпись подотчётного лица ________ &nbsp; Главный бухгалтер ________ &nbsp; Руководитель ________</p></body></html>';dl('AO-1_'+(a.date||'')+'.html',h,'text/html')}
+function invf(id){var it=S.stock.find(function(x){return x.id==id});if($('f'+id).value==='')return;var d=nv('f'+id)-it.qty;if(d<0)S.loss=(S.loss||0)+(-d)*it.cost;it.qty+=d;save();go()}
+function exp(){var q=function(x){return'"'+String(x).replace(/"/g,'""')+'"'},L=['Смены'];L.push('дата;комнаты;бар;выручка;картой;себестоимость;эквайринг');S.shifts.forEach(function(s){L.push([s.date,s.room,s.bar,s.rev,s.card,s.cogs,s.acq].join(';'))});
+L.push('','Авансы','дата;лицо;сумма;категория;назначение');S.adv.forEach(function(a){L.push([a.date,q(a.who),a.sum,a.cat,q(a.note)].join(';'))});
+L.push('','Склад','товар;кат.;ед.;остаток;себест.');S.stock.forEach(function(i){L.push([q(i.name),i.cat,i.unit,i.qty,i.cost].join(';'))});dl('karaoke_report.csv','\ufeff'+L.join('\n'),'text/csv')}
+function addAdv(){var s=nv('as');if(!s)return alert('Укажите сумму');S.adv.push({who:v('aw'),date:v('ad'),sum:s,cat:v('ac'),note:v('an'),qr:D.qr,photo:D.photo,items:D.items||[]});D.qr=null;D.photo='';D.items=[];D.blob=null;save();go()}
+function drawAdv(){$('al').innerHTML=S.adv.slice().reverse().map(function(a){return'<div class="c"><div class="row"><b>'+esc(a.who||'—')+' · '+(a.date||'')+'</b><b>'+f(a.sum)+' ₽</b></div><span class="mu">'+a.cat+' · '+esc(a.note||'')+(a.qr?' · '+esc(a.qr):'')+'</span>'+(a.items&&a.items.length?'<br><span class="mu">Позиций: '+a.items.length+'</span>':'')+'<br><button class="g" onclick="ao1('+S.adv.indexOf(a)+')">Скачать АО-1</button> '+(a.items&&a.items.length?'<button class="g" onclick="toInv('+S.adv.indexOf(a)+')">→ В приход</button>':'')+(a.photo?'<img class="t" src="'+a.photo+'">':'')+'</div>'}).join('')}
+function report(){var R=0,C=0,A=0,Q=0;S.shifts.forEach(function(s){R+=s.rev;C+=s.cogs;Q+=s.acq});S.adv.forEach(function(a){A+=a.sum});
+var tx=R*S.set.tax/100,base=R-C-Q-tx-A-(S.loss||0),sp=S.set.split,pc=0,L={fot:'ФОТ',rent:'Аренда',staff:'Ведущий/техника/DJ',mkt:'Маркетинг',res:'Резерв'};
+var rows=Object.keys(sp).map(function(k){pc+=sp[k];return'<div class="row"><span>'+L[k]+' ('+sp[k]+'%)</span><b>'+f(base*sp[k]/100)+' ₽</b></div>'}).join('');
+$('m').innerHTML='<div class="c"><div class="mu">Выручка</div><div class="big">'+f(R)+' ₽</div>'+
+[['Себестоимость (списано)',C],['Эквайринг',Q],['Налог УСН '+S.set.tax+'%',tx],['Авансовые расходы',A],['Недостачи (инвентаризация)',S.loss||0]].map(function(x){return'<div class="row"><span>'+x[0]+'</span><span>'+f(x[1])+' ₽</span></div>'}).join('')+'<div class="row"><b>Распределяемая сумма</b><b class="'+(base<0?'bad':'ok')+'">'+f(base)+' ₽</b></div></div><div class="c"><h2>Деление выручки</h2>'+rows+'<div class="row"><b>Чистая прибыль ('+(100-pc)+'%)</b><b>'+f(base*(100-pc)/100)+' ₽</b></div></div><div class="c"><h2>Настройки</h2><div class="r"><input id="st" inputmode="decimal" placeholder="Налог %" value="'+S.set.tax+'"><input id="sa" inputmode="decimal" placeholder="Эквайринг %" value="'+S.set.acq+'"></div>'+Object.keys(sp).map(function(k){return'<div class="r" style="align-items:center"><span>'+L[k]+' %</span><input id="sp_'+k+'" inputmode="decimal" value="'+sp[k]+'"></div>'}).join('')+'<button class="b" onclick="setSave()">Сохранить</button> <button class="g" onclick="exp()">Скачать CSV</button><div class="mu">Склад на конец: '+f(S.stock.reduce(function(a,i){return a+i.qty*i.cost},0))+' ₽ · накладных: '+S.invoices.length+'</div></div>'}
+function setSave(){S.set.tax=nv('st');S.set.acq=nv('sa');Object.keys(S.set.split).forEach(function(k){S.set.split[k]=nv('sp_'+k)});save();go()}
+
+var GH=null;try{GH=JSON.parse(localStorage.getItem('karaoke_gh'))}catch(e){}
+var gsha=null,dirty=false,busy=false,pt=null;
+function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(GH){dirty=true;clearTimeout(pt);pt=setTimeout(sync,1500)}}
+function stat(t){var e=$('sy');if(e)e.textContent=t}
+function strip(o){var c=JSON.parse(JSON.stringify(o));(c.adv||[]).forEach(function(a){delete a.photo});return c}
+function b64(t){return btoa(unescape(encodeURIComponent(t)))}
+function unb(t){return decodeURIComponent(escape(atob(t.replace(/\n/g,''))))}
+function api(m,body,get){return fetch('https://api.github.com/repos/'+GH.owner+'/'+GH.repo+'/contents/'+GH.path+(get?'?ref='+GH.branch+'&_='+Date.now():''),{method:m,headers:{Authorization:'Bearer '+GH.token,Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined})}
+function uni(a,b,key){var o={},out=[];(a||[]).concat(b||[]).forEach(function(x){var k=key(x);if(!o[k]||(!o[k].photo&&x.photo)){if(!o[k])out.push(k);o[k]=x}});return out.map(function(k){return o[k]})}
+function merge(a,b){if(!b||!b.stock)return a;var n=(a.ts||0)>=(b.ts||0)?a:b,r={};
+r.stock=n.stock;r.cards=n.cards;r.set=n.set;r.loss=n.loss;r.ts=Math.max(a.ts||0,b.ts||0);
+r.shifts=uni(a.shifts,b.shifts,function(x){return x.date+'|'+x.rev+'|'+x.cogs});
+r.invoices=uni(a.invoices,b.invoices,function(x){return x.date+'|'+x.sup+'|'+x.total});
+r.adv=uni(a.adv,b.adv,function(x){return x.date+'|'+x.who+'|'+x.sum+'|'+x.note});return r}
+async function pullI(){var r=await api('GET',null,true);if(r.status==404){gsha=null;dirty=true;return}if(r.status==401||r.status==403)throw new Error('нет доступа, проверьте токен');if(!r.ok)throw new Error('GitHub '+r.status);
+var j=await r.json();if(j.sha==gsha)return;var rem=JSON.parse(unb(j.content));gsha=j.sha;var m=merge(S,rem);
+if(JSON.stringify(strip(m))!=JSON.stringify(strip(rem)))dirty=true;if(JSON.stringify(strip(m))!=JSON.stringify(strip(S))){S=m;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+var ae=document.activeElement;if((tab=='Склад'||tab=='Итоги')&&!(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)))go()}else S=m}
+async function pushI(t){var body={message:'sync '+new Date().toISOString(),content:b64(JSON.stringify(strip(S))),branch:GH.branch};if(gsha)body.sha=gsha;
+var r=await api('PUT',body);if((r.status==409||r.status==422)&&!t){gsha=null;await pullI();var g=await api('GET',null,true);if(g.ok){gsha=(await g.json()).sha}return pushI(true)}
+if(!r.ok)throw new Error('запись: GitHub '+r.status);gsha=(await r.json()).content.sha;dirty=false}
+async function sync(){if(!GH||busy)return;busy=true;try{stat('☁ синхронизация…');await pullI();if(dirty)await pushI();stat('☁ синхронизировано '+new Date().toLocaleTimeString('ru-RU'))}catch(e){stat('☁ ошибка: '+(e.message||e)+' (работаем локально)')}busy=false}
+function ghSave(){GH={owner:v('go').trim(),repo:v('gr').trim(),branch:v('gb').trim()||'main',path:v('gp').trim()||'data.json',token:v('gt').trim()};if(!GH.owner||!GH.repo||!GH.token){GH=null;return alert('Заполните владельца, репозиторий и токен')}try{localStorage.setItem('karaoke_gh',JSON.stringify(GH))}catch(e){}gsha=null;dirty=true;sync()}
+function ghOff(){GH=null;try{localStorage.removeItem('karaoke_gh')}catch(e){}stat('Облако отключено')}
+async function dl(name,text,type){var d=null;try{d=await claude.use('downloads')}catch(e){}var bl=new Blob([text],{type:type});if(d){try{await d.save({filename:name,data:bl})}catch(e){}return}var a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+
+var AIK='';try{AIK=localStorage.getItem('karaoke_ai')||''}catch(e){}
+function aiSave(){AIK=v('ak').trim();try{localStorage.setItem('karaoke_ai',AIK)}catch(e){}alert(AIK?'Ключ сохранён':'Ключ удалён')}
+async function aiJson(prompt,blob){if(AIK){var data=await new Promise(function(res){var fr=new FileReader();fr.onload=function(){res(fr.result.split(',')[1])};fr.readAsDataURL(blob)});
+var r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':AIK,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:3000,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:data}},{type:'text',text:prompt}]}]})});
+if(r.status==401)throw new Error('неверный ключ API');if(!r.ok)throw new Error('API '+r.status);var j=await r.json();var t=j.content.map(function(c){return c.text||''}).join('');return JSON.parse(t.replace(/```json|```/g,'').trim())}
+var sm=null;try{sm=await claude.use('sample')}catch(e){}if(!sm)throw new Error('введите ключ API на вкладке «Синхр.»');return sm.json(prompt,{images:[blob],modelTier:'quick'})}
+function spec(kind){return 'Это фото '+kind+' (РФ). Верни ТОЛЬКО JSON без пояснений. Поле items: массив {"name":строка,"qty":число,"sum":число,"cat":одно из '+JSON.stringify(CATS)+',"unit":"мл"|"г"|"шт"}. qty переводи в мл/г/шт: бутылка 0,7 л = 700 мл, умножай на число бутылок; вес в г; штучный товар в шт. sum — сумма по позиции в рублях с НДС. Если товар совпадает с одним из уже имеющихся на складе '+JSON.stringify(S.stock.map(function(i){return i.name}))+', пиши имя точно как на складе. Нечитаемое не выдумывай, пропусти. '}
+function okItems(a){return(a||[]).filter(function(x){return x&&x.name&&x.sum>0&&x.qty>0}).map(function(x){return{name:String(x.name),qty:+x.qty,sum:+x.sum,cat:CATS.indexOf(x.cat)>=0?x.cat:'Прочее',unit:['мл','г','шт'].indexOf(x.unit)>=0?x.unit:'шт'}})}
+function prep(file){return new Promise(function(res,rej){var im=new Image();im.onload=function(){function mk(w){var k=Math.min(1,w/im.width),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c}
+var big=mk(1600),sm=mk(600);big.toBlob(function(b){res({blob:b,thumb:sm.toDataURL('image/jpeg',.5),img:im})},'image/jpeg',.9)};im.onerror=rej;im.src=URL.createObjectURL(file)})}
+async function scan(inp){var fl=inp.files[0];if(!fl)return;var p=await prep(fl);D.blob=p.blob;D.photo=p.thumb;$('sc').textContent='Фото загружено. ';
+if('BarcodeDetector' in window){try{var q=await new BarcodeDetector({formats:['qr_code']}).detect(p.img);if(q.length){$('qr').value=q[0].rawValue;parseQR(q[0].rawValue)}}catch(e){}}
+ocr()}
+function itemsToLines(){(D.items||[]).forEach(function(l){D.lines.push({n:l.name,c:l.cat,u:l.unit,q:l.qty,s:l.sum})});tab='Приход';nav();go()}
+async function ocr(){if(!D.blob)return alert('Сначала загрузите фото чека');var ri=$('ri');ri.textContent='Распознаю чек…';
+try{var r=await aiJson(spec('кассового чека')+'Формат: {"store":строка,"date":"YYYY-MM-DD","total":число,"items":[...]}',D.blob);
+if(r.total)$('as').value=r.total;if(r.date)$('ad').value=r.date;if(r.store)$('an').value=r.store;D.items=okItems(r.items);
+ri.innerHTML='✓ Найдено позиций: '+D.items.length+(r.total?', итого '+f(r.total)+' ₽':'')+D.items.map(function(x){return'<div class="row"><span>'+esc(x.name)+' · '+f(x.qty)+' '+x.unit+'</span><span>'+f(x.sum)+' ₽</span></div>'}).join('')+'<button class="g" onclick="itemsToLines()">→ Сразу в черновик прихода</button><div>Проверьте и нажмите «Сохранить» ниже.</div>'}
+catch(e){ri.textContent='Не удалось распознать: '+(e.message||e)+'. Введите сумму вручную.'}}
+async function ocrInvAI(){var fl=$('nf').files[0];if(!fl)return alert('Выберите фото накладной');var ni=$('ni');ni.textContent='Распознаю накладную…';
+try{var p=await prep(fl);var r=await aiJson(spec('товарной накладной от поставщика')+'Формат: {"supplier":строка,"date":"YYYY-MM-DD","delivery":число (доставка/транспорт отдельной строкой, иначе 0),"items":[...]}',p.blob);
+var it=okItems(r.items);if(!it.length)throw new Error('позиции не найдены');
+if(r.supplier)$('sup').value=r.supplier;if(r.date)$('dt').value=r.date;if(r.delivery)$('ext').value=r.delivery;
+it.forEach(function(l){D.lines.push({n:l.name,c:l.cat,u:l.unit,q:l.qty,s:l.sum})});drawInv();
+ni.textContent='✓ Добавлено позиций: '+it.length+'. Проверьте количества и суммы ниже, затем нажмите «Оприходовать на склад».'}
+catch(e){ni.textContent='Не удалось распознать: '+(e.message||e)}}
+
+function num(x){return parseFloat(String(x).replace(/\s/g,'').replace(',','.'))||0}
+function guessCat(n){n=n.toLowerCase();if(/виски|водк|пиво|вино|джин|текил|коньяк|ликер|шампан|просекко|абсент|бренди|вермут|сидр|лагер|(^|[^а-я])ром([^а-я]|$)/.test(n))return'Алкоголь';if(/кола|cola|сок|вода|лёд|лед|тоник|спрайт|фанта|энерг|сироп|пюре|лимон|лайм|мят|кофе|чай/.test(n))return'Бар (безалк.)';if(/мясо|сыр|хлеб|кури|рыб|карто|овощ|салат|соус|масло|мук|сахар|колбас|пицц|чипс|орех|сухар/.test(n))return'Кухня';if(/салфет|пакет|мыл|порошок|губк|перчат|стакан|трубоч|бумаг|лампа|батарей/.test(n))return'Хозтовары';return'Прочее'}
+function parseDoc(text){var R={items:[],date:'',total:0,delivery:0,supplier:''},NUM=/\d+(?:[ ]\d{3})*[.,]\d{2}(?!\d)/g;
+text.split('\n').forEach(function(l){l=l.trim();if(l.length<4)return;
+var d=l.match(/(\d{2})[.\/](\d{2})[.\/](\d{4}|\d{2})(?!\d)/);if(d){if(!R.date){var y=d[3].length==2?'20'+d[3]:d[3];R.date=y+'-'+d[2]+'-'+d[1]}l=l.replace(d[0],' ').trim();if(l.length<4)return}
+if(!R.supplier&&/(^|\s)(ооо|ип|ао|зао)(\s|«|")/i.test(l))R.supplier=l.replace(/[^а-яА-Яa-zA-Z0-9 «»".,-]/g,'').slice(0,60);
+var nums=l.match(NUM);if(!nums)return;
+if(/итог|к оплате|всего/i.test(l)){R.total=num(nums[nums.length-1]);return}
+if(/доставк|транспорт|экспедир/i.test(l)){R.delivery+=num(nums[nums.length-1]);return}
+if(/ндс|налог|сдач|наличн|безнал|кассир|ккт|www|\.ru|спасибо|инн\s*\d|фн\s*\d|фд\s*\d|фп\s*\d/i.test(l))return;
+var sum=num(nums[nums.length-1]),qty=1,qm=l.match(/(\d+(?:[.,]\d+)?)\s*[xх×*]\s*(\d+(?:[ ]\d{3})*[.,]\d{2})/i);
+if(qm)qty=num(qm[1]);else{var q2=l.match(/(\d+(?:[.,]\d+)?)\s*(?:шт|уп)/i);if(q2)qty=num(q2[1]);else if(nums.length>=2){var pr=num(nums[nums.length-2]);if(pr>0&&sum/pr>=1&&sum/pr<=500)qty=Math.round(sum/pr*1000)/1000}}
+var name=l.replace(qm?qm[0]:'','').replace(NUM,'').replace(/\d+(?:[.,]\d+)?\s*(?:шт|уп)/i,'').replace(/\s+[xх×*=]\s*/g,' ').replace(/^\s*\d+[.)]\s*/,'').replace(/\s+/g,' ').trim();if(name.length<2||!sum)return;
+var unit='шт',vm=name.match(/(\d+(?:[.,]\d+)?)\s*(мл|ml|л|l|кг|kg|гр|г|g)(?![а-яa-z])/i);
+if(vm){var vol=num(vm[1]),u=vm[2].toLowerCase();if(u=='л'||u=='l'){vol*=1000;unit='мл'}else if(u=='мл'||u=='ml')unit='мл';else if(u=='кг'||u=='kg'){vol*=1000;unit='г'}else unit='г';qty=qty*vol}
+R.items.push({name:name,qty:qty,sum:sum,cat:guessCat(name),unit:unit})});return R}
+function review(el,arr,label,fn){var O=function(a,c){return a.map(function(x){return'<option'+(x==c?' selected':'')+'>'+x+'</option>'}).join('')};
+function draw(){el.innerHTML='<div>Распознано позиций: '+arr.length+'. Проверьте и исправьте:</div>'+arr.map(function(x,i){return'<div class="c"><input data-i="'+i+'" data-k="name" value="'+esc(x.name)+'"><div class="r"><input data-i="'+i+'" data-k="qty" inputmode="decimal" value="'+x.qty+'"><select data-i="'+i+'" data-k="unit">'+O(['мл','г','шт'],x.unit)+'</select><input data-i="'+i+'" data-k="sum" inputmode="decimal" value="'+x.sum+'"></div><div class="r"><select data-i="'+i+'" data-k="cat">'+O(CATS,x.cat)+'</select><button class="g" data-del="'+i+'">Удалить</button></div></div>'}).join('')+'<button class="b go">'+label+'</button>'}
+draw();
+el.oninput=function(e){var t=e.target,i=t.dataset.i,k=t.dataset.k;if(i==null||!k)return;arr[i][k]=(k=='qty'||k=='sum')?num(t.value):t.value};
+el.onclick=function(e){var t=e.target;if(t.dataset.del!=null){arr.splice(+t.dataset.del,1);draw()}else if(t.classList.contains('go'))fn()}}
+async function freeOCR(blob,st){if(!window.Tesseract){st.textContent='Загружаю модуль распознавания (один раз, ~15 МБ)…';await new Promise(function(ok,no){var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=ok;sc.onerror=function(){no(new Error('нет интернета или модуль не загрузился'))};document.head.appendChild(sc)})}
+var r=await Tesseract.recognize(blob,'rus+eng',{logger:function(m){if(m.status)st.textContent='Распознаю: '+m.status+' '+Math.round((m.progress||0)*100)+'%'}});return r.data.text}
+async function ocr(){if(AIK)return ocrAI();if(!D.blob)return alert('Сначала загрузите фото чека');var ri=$('ri');
+try{var p=parseDoc(await freeOCR(D.blob,ri));if(p.total&&!$('as').value)$('as').value=p.total;if(p.date&&!$('ad').value)$('ad').value=p.date;D.items=p.items;ri.innerHTML='<div id="rv"></div>';
+if(!p.items.length){ri.textContent='Позиции не найдены. Сфотографируйте ровнее и ближе или введите вручную.';return}review($('rv'),D.items,'→ Сразу в черновик прихода',itemsToLines)}
+catch(e){ri.textContent='Не удалось распознать: '+(e.message||e)}}
+async function ocrInv(){if(AIK)return ocrInvAI();var fl=$('nf').files[0];if(!fl)return alert('Выберите фото накладной');var ni=$('ni');
+try{var p=await prep(fl),d=parseDoc(await freeOCR(p.blob,ni));if(d.supplier)$('sup').value=d.supplier;if(d.date)$('dt').value=d.date;if(d.delivery)$('ext').value=d.delivery;
+if(!d.items.length){ni.textContent='Позиции не найдены. Сфотографируйте ровнее или введите вручную.';return}ni.innerHTML='<div id="rv2"></div>';
+review($('rv2'),d.items,'Добавить в накладную',function(){d.items.forEach(function(l){D.lines.push({n:l.name,c:l.cat,u:l.unit,q:l.qty,s:l.sum})});drawInv();ni.textContent='✓ Добавлено в накладную ниже. Проверьте и оприходуйте.'})}
+catch(e){ni.textContent='Не удалось распознать: '+(e.message||e)}}
+nav();go();
+if(GH){sync();setInterval(sync,20000);document.addEventListener('visibilitychange',function(){if(!document.hidden)sync()})}
+</script></body></html>
