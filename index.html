@@ -23,7 +23,7 @@ button.g{background:none;border:1px solid var(--bd);color:var(--tx);border-radiu
 .big{font-size:22px;font-weight:700}
 img.t{max-width:100%;border-radius:8px;margin-top:6px}
 </style></head><body>
-<h1>🎤 Караоке-бар · учёт <span class="mu" style="font-size:12px">версия 12.12.2026 (2) · 12 вкладок</span></h1><div id="sy" class="mu"></div>
+<h1>🎤 Караоке-бар · учёт <span class="mu" style="font-size:12px">версия 13.12.2026 · 12 вкладок</span></h1><div id="sy" class="mu"></div>
 <nav id="nav"></nav><main id="m"></main>
 <script>
 var KEY='karaoke_pro_v1',TABS=['Касса','Склад','Ревизия','Приход','Техкарты','Смена','Аванс','Банк','Загрузки','Архив','Итоги','Синхр.'],tab='Касса';
@@ -323,7 +323,7 @@ function parseCSV(t,d){var rows=[],r=[],c='',q=false,i,ch;for(i=0;i<t.length;i++
 function loadXLSX(){return window.XLSX?Promise.resolve():new Promise(function(ok,no){var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=ok;sc.onerror=function(){no(new Error('не загрузился модуль Excel (нужен интернет)'))};document.head.appendChild(sc)})}
 async function tableRows(fl){var b=await readBuf(fl);if(/\.xlsx?$/i.test(fl.name)){return(await xlSheets(fl))[0]}
 var t=decText(b),l=t.split('\n')[0],d=[';','\t',','].map(function(x){return[x,l.split(x).length]}).sort(function(a,b){return b[1]-a[1]})[0][0];return parseCSV(t,d)}
-var GK={ki:/код.*маркиров|(^|\s)ки(\s|$)|киз|sgtin/i,gtin:/gtin|гтин/i,status:/статус/i,cash:/налич/i,card:/безнал|карт/i,qty:/кол-?во|количеств/i,date:/дат/i,name:/наименован|товар|номенклатур|блюдо|позици|продукт/i,sum:/сумм|выруч|стоимост|итого|оборот/i};
+var GK={ki:/код.*маркиров|(^|\s)ки(\s|$)|киз|sgtin/i,gtin:/gtin|гтин/i,status:/статус/i,cash:/налич/i,card:/безнал|карт/i,qty:/кол-?во|к-во|колич|^кол\.?$/i,date:/дат/i,name:/наим|товар|номенклатур|блюдо|позици|продукт|название/i,sum:/сумм|выруч|стоимост|итого|оборот/i};
 function findCols(rows){for(var r=0;r<Math.min(rows.length,30);r++){var c={},n=0;rows[r].forEach(function(x,j){x=String(x);Object.keys(GK).some(function(k){if(c[k]===undefined&&GK[k].test(x)){c[k]=j;n++;return true}return false})});if(n>=2)return{h:r,c:c}}return null}
 function isoD(x){var m=String(x).match(/(\d{2})[.\/](\d{2})[.\/](\d{4}|\d{2})/);if(m)return(m[3].length==2?'20'+m[3]:m[3])+'-'+m[2]+'-'+m[1];m=String(x).match(/(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''}
 function loadUI(){$('m').innerHTML='<div class="c"><h2>Загрузка документов</h2>'+[['kassaFile','📊 Отчёт кассы (CSV / Excel)'],['egaisFile','🍷 ЕГАИС (XML: ТТН или остатки)'],['updFile','📄 УПД / накладная (XML)'],['updDocx','📝 УПД / накладная (Word .docx)'],['updExcel','📗 УПД / накладная (Excel .xlsx)'],['czFile','🏷 Честный знак (CSV / Excel)'],['histFile','📅 Данные прошлого года: выручка и расходы (CSV / Excel)'],['openFile','📦 Остатки на дату — ревизия (CSV / Excel)']].map(function(b){return'<label class="b" style="margin:6px 0">'+b[1]+'<input type="file" hidden onchange="'+b[0]+'(this)"></label>'}).join('')+'<div class="mu">Файлы из вашей кассы, УТМ ЕГАИС, ЭДО и личного кабинета «Честного знака». Колонки определяются автоматически, всё можно поправить перед загрузкой.</div></div><div id="lr"></div>'+kmapHtml()+dxHtml()+czView()+histView()}
@@ -873,6 +873,44 @@ function recHist(it){var R=itemRecs(it),h='<div class="c"><h2>Приходы п�
 var Q=R.reduce(function(a,r){return a+r.q},0),Sm=R.reduce(function(a,r){return a+r.s},0),TC=R.reduce(function(a,r){return a+r.tc},0),ad={name:it.name,unit:it.unit,qty:Q,sum:Sm};
 h+='<div class="row"><span>Принято всего</span><b>'+f(dq(ad))+' '+du(ad)+'</b></div><div class="row"><span>На сумму</span><b>'+f(Sm)+' ₽</b></div><div class="row"><span>Средняя цена за '+du(ad)+'</span><b>'+f(dp(ad))+' ₽</b></div>'+(TC-Sm>0.5?'<div class="row"><span>С учётом доставки</span><b>'+f(TC)+' ₽</b></div>':'')+'<div class="mu">Количество, цену и сумму можно править прямо здесь: остаток и себестоимость пересчитаются.</div>';
 return h+R.slice(0,50).map(function(r){var a={name:it.name,unit:it.unit,qty:r.q,sum:r.s},id=r.ix+','+r.li;return'<div class="c" style="margin:6px 0"><div class="row"><span><b>'+r.d+'</b> · '+esc(r.sup)+(r.num?' № '+esc(r.num):'')+'</span><button class="g" onclick="goInv('+r.ix+')">Накладная</button></div><div class="r"><input inputmode="decimal" placeholder="Кол-во" value="'+dq(a)+'" onchange="recEdit('+id+',\'q\',this.value)"><input inputmode="decimal" placeholder="Цена" value="'+dp(a)+'" onchange="recEdit('+id+',\'p\',this.value)"><input inputmode="decimal" placeholder="Сумма" value="'+r.s+'" onchange="recEdit('+id+',\'s\',this.value)"></div><div class="mu">Количество и цена в '+du(a)+'</div></div>'}).join('')+'</div>'}
+
+function nzh(t){return String(t).toLowerCase().replace(/ё/g,'е').replace(/\./g,'. ').replace(/\s+/g,' ').trim()}
+function isNameH(c){c=nzh(c);return(/(^|[\s(])(наим|номенклат|названи|описани)/.test(c)&&!/стоимост|цена|сумм|страна/.test(c))||/^товар(ы|а)?(\s|$|\()/.test(c)}
+function isQtyH(c){c=nzh(c);return/кол-?во|к-во|колич|(^|\s)кол\.?(\s|$)|qty/.test(c)&&!/цена|стоимост|сумм|налог/.test(c)}
+function stemsOk(label,phrase){var w=nzh(phrase).split(' ').filter(function(x){return x.length>1});return w.length&&w.every(function(x){return label.indexOf(x.slice(0,3))>=0})}
+function parseDocxUPD(B,force){var all=B.paras.concat([].concat.apply([],B.tables.map(function(t){return[].concat.apply([],t)}))).filter(Boolean),R={sup:'',dt:'',num:'',items:[],pick:null};
+var hd=all.find(function(x){return/(фактур|универсальн|передаточн|накладн)/i.test(x)&&/№|N\s*\d/.test(x)&&ruDate(x)})||all.find(function(x){return/(фактур|накладн)/i.test(x)&&/№/.test(x)});
+if(hd){var nm=hd.match(/[№N]\s*([^\s,;]+)/);R.num=nm?nm[1]:'';R.dt=ruDate(hd.slice(hd.search(/[№N]/)))||ruDate(hd)}
+if(!R.dt){var dx=all.find(function(x){return/\bот\b/i.test(x)&&ruDate(x)});if(dx)R.dt=ruDate(dx)}
+for(var i=0;i<all.length&&!R.sup;i++){var m=all[i].match(/^Продавец[:\s]*(.*)$/i);if(m){var c=m[1]||all[i+1]||'';R.sup=c.replace(/\s*(ИНН|КПП|Адрес).*$/i,'').replace(/[,;\s]+$/,'').trim().slice(0,80)}}
+if(!R.sup){var o=all.find(function(x){return/(ООО|ИП|АО|ЗАО|ПАО)\s*[«"]/.test(x)});if(o)R.sup=o.replace(/\s*(ИНН|КПП|Адрес).*$/i,'').replace(/[,;\s]+$/,'').trim().slice(0,80)}
+var both=function(r){return r.some(isNameH)&&r.some(isQtyH)},tb=B.tables.find(function(t){return t.some(both)})||B.tables.find(function(t){return t.some(function(r,k){return r.some(isNameH)&&t.slice(k,k+4).some(function(q){return q.some(isQtyH)})})})||B.tables.find(function(t){return t.some(function(r){return r.some(isNameH)})});
+var big=B.tables.slice().sort(function(a,b){return b.length-a.length})[0];
+if(!tb&&!force){if(big&&big.length>1)R.pick=mkPick(big);return R}
+tb=tb||big;if(!tb)return R;
+var h=tb.findIndex(both);if(h<0)h=tb.findIndex(function(r,k){return r.some(isNameH)&&tb.slice(k,k+4).some(function(q){return q.some(isQtyH)})});if(h<0)h=tb.findIndex(function(r){return r.some(isNameH)});if(h<0)h=0;
+var lab=[],hr=h;while(hr<tb.length&&hr<h+4){var r=tb[hr];if(!r.some(function(c){return/[а-яa-z]{3,}/i.test(c)})||(hr>h&&r.some(function(c){c=String(c).trim();return/^\d[\d\s]*([.,]\d+)?$/.test(c)&&c.length>=2})))break;r.forEach(function(c,j){lab[j]=((lab[j]||'')+' '+c)});hr++}
+if(hr==h)hr=h+1;lab=lab.map(nzh);var ix={};
+lab.forEach(function(t,j){if(!t)return;if(ix.name===undefined&&isNameH(t))ix.name=j;else if(ix.qty===undefined&&isQtyH(t))ix.qty=j;else if(ix.unit===undefined&&/услов|национальн|(^|\s)ед\. ?изм|единиц/.test(t))ix.unit=j;else if(ix.price===undefined&&/цена|тариф/.test(t))ix.price=j;else if(ix.net===undefined&&/без налога|без ндс/.test(t))ix.net=j;else if(ix.vat===undefined&&/сумма налога|сумма ндс/.test(t))ix.vat=j;else if(ix.total===undefined&&/с налогом|с учетом|с учётом|всего/.test(t))ix.total=j});
+if(ix.total===undefined){var jj=lab.findIndex(function(t){return/(^|\s)(сумма|стоимость|итого)(\s|$)/.test(t)&&!/сумма (налога|ндс)|без (налога|ндс)|акциз|ставк|налоговая/.test(t)});if(jj>=0)ix.total=jj}
+var dm=Object.assign({name:'Наименование товара',qty:'Количество',sum:'Стоимость'},S.dxmap||{}),fnd=function(p){var e=[],f2=[];p=nzh(p);if(!p)return[];lab.forEach(function(t,j){if(t.indexOf(p)>=0)e.push(j);else if(stemsOk(t,p))f2.push(j)});return e.length?e:f2},inf=[];
+var cn=fnd(dm.name);if(cn.length){ix.name=cn[0];inf.push('«'+dm.name+'» → №'+(cn[0]+1))}
+var cq=fnd(dm.qty);if(cq.length){ix.qty=cq[0];inf.push('«'+dm.qty+'» → №'+(cq[0]+1))}
+var cs=fnd(dm.sum);if(cs.length){var pk=cs.filter(function(j){return/с налогом|с учетом|с учётом/.test(lab[j])&&!/без налога|без ндс/.test(lab[j])}).pop();if(pk===undefined)pk=cs.filter(function(j){return!/без налога|без ндс|акциз|ставк/.test(lab[j])}).pop();if(pk===undefined)pk=cs[cs.length-1];ix.total=pk;inf.push('«'+dm.sum+'» → №'+(pk+1))}
+if(force){['name','qty','total'].forEach(function(k){var kk=k=='total'?'sum':k;if(force[kk]!==undefined&&force[kk]!=='')ix[k]=+force[kk]});inf=['колонки выбраны вручную']}
+if(!inf.length)inf=['определены автоматически: наименование №'+(ix.name+1)+', количество №'+(ix.qty+1)+(ix.total!==undefined?', сумма №'+(ix.total+1):'')];
+R.info='Колонки: '+inf.join(', ');
+if(ix.name===undefined||ix.qty===undefined){R.pick=mkPick(tb,hr);return R}
+tb.slice(hr).forEach(function(r){var nmv=String(r[ix.name]||'').trim();if(!nmv||/^(всего|итого)/i.test(nmv)||!/[а-яa-z]{2,}/i.test(nmv))return;var q=num(r[ix.qty]);if(!(q>0))return;var g=function(k){return ix[k]===undefined?0:num(r[ix[k]])},sm=g('total')||(g('net')?g('net')+g('vat'):0)||q*g('price');if(!(sm>0))return;var b=toBase(nmv,q,ix.unit===undefined?'':String(r[ix.unit]||''));R.items.push({name:nmv,qty:b.q,unit:b.unit,sum:sm,cat:guessCat(nmv)})});
+if(!R.items.length)R.pick=mkPick(tb,hr);return R}
+function mkPick(tb,hr){hr=hr||0;var cols=[],w=tb.reduce(function(m,r){return Math.max(m,r.length)},0),hdr=tb.slice(Math.max(0,hr-3),hr+1);for(var j=0;j<w;j++){var lb=hdr.map(function(r){return r[j]||''}).filter(Boolean).join(' ').trim(),sm='';for(var k=hr;k<tb.length&&!sm;k++)sm=String(tb[k][j]||'').trim();cols.push({j:j,label:lb.slice(0,40),sample:sm.slice(0,24)})}return{cols:cols}}
+function upFallback(B,fl,title,R0){var lr=$('lr'),cols=R0.pick.cols,O=function(sel){return'<option value="">— не выбрано —</option>'+cols.map(function(c){return'<option value="'+c.j+'"'+(c.j==sel?' selected':'')+'>№'+(c.j+1)+' · '+esc(c.label||'(без заголовка)')+' · '+esc(c.sample)+'</option>'}).join('')};
+window.__upb={B:B,fl:fl,title:title};lr.innerHTML='<div class="c"><b class="bad">Колонки не определились автоматически.</b><div class="mu">Укажите, где в таблице наименование, количество и сумма:</div><select id="pkn">'+O()+'</select><select id="pkq">'+O()+'</select><select id="pks">'+O()+'</select><div class="mu">Порядок: наименование, количество, сумма (стоимость)</div><button class="b" onclick="upApply()">Применить</button></div>'}
+function upApply(){var u=window.__upb,f0={name:$('pkn').value,qty:$('pkq').value,sum:$('pks').value};if(f0.name===''||f0.qty==='')return alert('Выберите колонки наименования и количества');var R=parseDocxUPD(u.B,f0);if(!R.items.length)return alert('По выбранным колонкам позиции не найдены. Проверьте выбор.');R.title=u.title;arch(u.fl,'upd');upShow(R)}
+async function updDocx(inp){var lr=$('lr'),fl=inp.files[0];if(!fl)return;try{if(/\.doc$/i.test(fl.name))throw new Error('формат .doc не читается: сохраните документ в Word как .docx');lr.textContent='Читаю документ…';var B=await docxBlocks(fl),R=parseDocxUPD(B);R.title='УПД (Word)';
+if(!R.items.length){if(R.pick){upFallback(B,fl,'УПД (Word)',R);inp.value='';return}throw new Error('в документе не найдена таблица товаров')}arch(fl,'upd');upShow(R)}catch(e){lr.textContent='Не удалось: '+(e.message||e)}inp.value=''}
+async function updExcel(inp){var lr=$('lr'),fl=inp.files[0];if(!fl)return;try{lr.textContent='Читаю Excel…';var sh=await xlSheets(fl),R=null,Bp=null,Rp=null;for(var i=0;i<sh.length&&!(R&&R.items.length);i++){var Bi={paras:[],tables:[sh[i]]};R=parseDocxUPD(Bi);if(!(R.items.length)&&R.pick&&!Rp){Rp=R;Bp=Bi}}
+if(!R||!R.items.length){if(Rp){upFallback(Bp,fl,'УПД (Excel)',Rp);inp.value='';return}throw new Error('в файле не найдена таблица товаров')}R.title='УПД (Excel)';arch(fl,'upd');upShow(R)}catch(e){lr.textContent='Не удалось: '+(e.message||e)}inp.value=''}
 nav();go();
 if(GH){sync();setInterval(sync,10000);document.addEventListener('visibilitychange',function(){if(!document.hidden)sync()})}
 </script></body></html>
